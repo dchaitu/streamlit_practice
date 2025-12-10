@@ -1,0 +1,17 @@
+# Environments
+.venv/
+.env
+
+# IDEs
+.idea/
+
+# Python
+*.pyc
+__pycache__/
+
+# Data
+chroma/
+chroma_data/
+chroma_data_final/
+chroma_db/
+embedd_vector/
