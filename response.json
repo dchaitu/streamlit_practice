@@ -1,0 +1,17 @@
+[
+    {
+        "What skills does he have?": "He is skilled in cloud computing (AWS), backend development (Python, Django, REST APIs), and also has experience with front-end technologies like Flutter and ReactJS. He also creates technical content."
+    },
+    {
+        "query": " What kind of roles he is suitable for according to his skillset?",
+        "response": "Based on their skills, this person could be a great fit for roles like:\n\n*   **Backend Developer**\n*   **Mobile App Developer** (using Flutter)\n*   **Frontend Developer** (using ReactJS)\n*   **Cloud Engineer**"
+    },
+    {
+        "query": "What is user interested in",
+        "response": "The user is interested in the following:\n\n*   **Web Development:** They have experience with social apps, movie databases, and building games using technologies like Django, ReactJS, and Flutter.\n*   **Cloud Computing:** They are certified in AWS Cloud Practitioner.\n*   **Problem Solving:** They have created programming questions and competitive challenges."
+    },
+    {
+        "query": "What are fruits?",
+        "response": "I can't find information about fruits in the document you provided. The document seems to be about a person's work and skills in software development."
+    }
+]

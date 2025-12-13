@@ -1,22 +1,17 @@
 import os
-
-from dotenv import load_dotenv
-from google.genai.types import GenerateContentConfig
-
-# Unset the problematic environment variable if it exists
-if "CHROMA_API_IMPL" in os.environ:
-    del os.environ["CHROMA_API_IMPL"]
-
 import uuid
 import boto3
 import json
 import chromadb
 from chromadb.api.types import EmbeddingFunction, Documents, Embeddings
 import google.genai as genai
+from dotenv import load_dotenv
+from google.genai.types import GenerateContentConfig
+
 
 load_dotenv()
 
-# Define a custom embedding function for Amazon Titan
+# Define a custom embedding function embedded with Amazon Titan
 class TitanEmbeddingFunction(EmbeddingFunction):
     def __init__(self, region_name="us-east-1", model_id="amazon.titan-embed-text-v1"):
         self.client = boto3.client("bedrock-runtime", region_name=region_name)
@@ -39,7 +34,11 @@ class TitanEmbeddingFunction(EmbeddingFunction):
             embeddings.append(response_body['embedding'])
         return embeddings
 
-def create_chromadb(embedding_function: EmbeddingFunction):
+# or we can use
+# embedding_function = SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
+
+
+def get_chromadb_collection(embedding_function: EmbeddingFunction, collection_name="resume"):
     """
     Creates and returns a ChromaDB collection, ensuring it's cleared and
     re-populated with the correct embedding function.
@@ -47,24 +46,18 @@ def create_chromadb(embedding_function: EmbeddingFunction):
     client = chromadb.PersistentClient(
         path="./chroma_data_final",
     )
-
-    # # Reset the database to ensure we're using the new embedding function
-    # # client.reset()
-    # client = chromadb.Client()
-
-    # collection = client.get_or_create_collection(
-    #     name="resume",
-    #     embedding_function=embedding_function  # Use the provided embedding function
-    # )
+    list_collections = client.list_collections()
+    print("List of Collections:", list_collections)
     try:
-        collection = client.get_collection("resume")
+        collection = client.get_collection(collection_name,embedding_function=embedding_function)
 
         print("Using existing ChromaDB collection.")
         return collection
     except Exception:
         print("Collection not found. Creating new one...")
+    print("Creating new ChromaDB collection...")
     collection = client.create_collection(
-        name="resume",
+        name=collection_name,
         embedding_function=embedding_function,
     )
 
@@ -110,7 +103,7 @@ def rag_generate(prompt, context):
         model="gemini-2.5-flash-lite",
         config=GenerateContentConfig(
         system_instruction=[
-            "You are an expert assistant. Always answer in simple language, "
+            "You are an company recruiter. Always answer in simple language, "
             "avoid technical jargon, and keep responses short."
         ],
         ),
@@ -134,22 +127,45 @@ def final_response(prompt):
     answer = rag_generate(prompt, context)
     return answer
 
+def save_responses(file_path, query, answer):
+    if os.path.exists(file_path):
+        with open(file_path, "r") as f:
+            try:
+                responses = json.load(f)
+            except:
+                responses = []
+    else:
+        responses = []
+    responses.append({
+        "query": query,
+        "answer": query
+    })
+
+    with open(file_path, "w") as f:
+        json.dump(responses, f, indent=4)
+
 # --- Main Execution ---
 if __name__ == "__main__":
     # 1. Initialize the custom embedding function
-    titan_ef = TitanEmbeddingFunction()
+    titan_embedd = TitanEmbeddingFunction()
+    collection_name = "resume"
 
     # 2. Create the ChromaDB collection with the correct embedding function
-    collection = create_chromadb(embedding_function=titan_ef)
+    collection = get_chromadb_collection(embedding_function=titan_embedd,collection_name=collection_name)
     print(f"Collection '{collection.name}' created with {collection.count()} items.")
     print("*"*50)
 
     # 3. Define a query and get the final response from the RAG pipeline
-    user_query = "What is the person's name and their highest level of education and his marks or grades?"
-    user_query1 = "What kind of jobs he is suitable for?"
-    print(f"User Query: {user_query1}\n")
+    user_query = input("Enter your query: ")
+    print(f"User Query: {user_query}\n")
     
-    answer = final_response(user_query1)
+    answer = final_response(user_query)
+    responses = []
+    # with open("response.json", "w") as f:
+    #     user_dict = {user_query: answer}
+    #     responses.append(user_dict)
+    #     json.dump(responses, f)
+    save_responses("response.json", user_query, answer)
     
     print("\nFinal Answer from RAG:")
     print(answer)
