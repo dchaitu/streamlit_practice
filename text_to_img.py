@@ -1,52 +1,15 @@
+import base64
+import boto3
 import json
 import os
-
-import boto3
+import random
 from dotenv import load_dotenv
-from google import genai
-from google.genai.types import GenerateContentConfig
-
-from prompt_without_rag import client
+import streamlit as st
 
 load_dotenv()
-# def text_to_img(prompt, output_path="generated_image.png"):
-#     api_key = os.getenv("GOOGLE_API_KEY")
-#     if not api_key:
-#         raise ValueError("GOOGLE_API_KEY environment variable not set.")
-#
-#     client = genai.Client(api_key=api_key)
-#     print(client.models.list())
-#     models = client.models.list()
-#     for m in models:
-#         print(m.name)
-#     breakpoint()
-#     response = client.models.generate_images(
-#         model="gemini-2.5-flash-image",
-#         prompt=prompt,
-#     )
-#
-#     # Extract the first generated image
-#     image_bytes = response.images[0].image_bytes
-#
-#     # Save image
-#     with open(output_path, "wb") as f:
-#         f.write(image_bytes)
-#
-#     print(f"Image saved to {output_path}")
-#     return output_path
-#
-# def bedrock_text_to_image(prompt, output_path="generated_image.png"):
-#     client = boto3.client("bedrock-runtime", region_name="us-east-1")
-#     body = json.dumps({
-#         "taskType": "TEXT_IMAGE",
-#
-#     })
+
 def text_to_img(prompt):
-    import base64
-    import boto3
-    import json
-    import os
-    import random
+
 
     # Create a Bedrock Runtime client in the AWS Region of your choice.
     client = boto3.client("bedrock-runtime", region_name="us-east-1")
@@ -99,9 +62,16 @@ def text_to_img(prompt):
     with open(image_path, "wb") as file:
         file.write(image_data)
 
+    st.image(image_path)
+
     print(f"The generated image has been saved to {image_path}")
 
 
 if __name__ == "__main__":
-    text_prompt = "A futuristic city floating in the sky with flying cars, in anime style"
-    text_to_img(text_prompt)
+    st.title("Convert text to Image")
+    with st.form("image_generation"):
+        text_prompt = st.text_input("Enter text prompt")
+        submit_button = st.form_submit_button("Generate Image")
+
+        if submit_button and text_prompt:
+            text_to_img(text_prompt)

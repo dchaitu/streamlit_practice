@@ -5,19 +5,23 @@ import os
 from dotenv import load_dotenv
 from google import genai
 from google.genai.types import Part, GenerateContentConfig
+import streamlit as st
 
 load_dotenv()
-def img_to_text(image_path):
+def img_to_text(uploaded_file):
     api_key = os.getenv("GOOGLE_API_KEY")
     if not api_key:
         raise ValueError("GOOGLE_API_KEY environment variable not set.")
 
     client = genai.Client(api_key=api_key)
-    mime_type, _ = mimetypes.guess_type(image_path)
-    if mime_type is None:
-        mime_type = "image/jpeg"
-    with open(image_path, "rb") as f:
-        image_bytes = f.read()
+    # mime_type, _ = mimetypes.guess_type(image_path)
+    mime_type = uploaded_file.type
+    image_bytes = uploaded_file.read()
+
+    # if mime_type is None:
+    #     mime_type = "image/jpeg"
+    # with open(image_path, "rb") as f:
+    #     image_bytes = f.read()
 
     if image_bytes.startswith(b"[") or image_bytes.startswith(b"{"):
         raise ValueError("ERROR: This is NOT an image file. You passed a JSON file!")
@@ -66,12 +70,13 @@ def save_responses(file_path, json_path, response):
 
 
 if __name__ == "__main__":
-    image_path = "./data/chaitu_12th.jpg"
-    print("*"*50)
-    print("\nImage to Text\n")
-    print(img_to_text(image_path))
-    breakpoint()
-    image_description = img_to_text(image_path)
-    print(image_description)
-    json_file_path = "./image_responses.json"
-    save_responses(image_path, json_file_path, image_description)
+    # image_path = "./data/chaitu_12th.jpg"
+    st.title("Image to Text")
+    image_path = st.file_uploader("Upload Image", type=["jpg", "jpeg", "png"])
+    if image_path:
+        st.image(image_path)
+        image_description = img_to_text(image_path)
+        print(image_description)
+        json_file_path = "./image_responses.json"
+        save_responses(image_path.name, json_file_path, image_description)
+        st.write("Image Description:", image_description)

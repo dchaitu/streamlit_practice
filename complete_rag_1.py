@@ -1,21 +1,23 @@
 import os
 import uuid
-import boto3
 import json
 import chromadb
 from PyPDF2 import PdfReader
-from chromadb.api.types import EmbeddingFunction, Documents, Embeddings
 import google.genai as genai
 from chromadb import EmbeddingFunction
 from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 from dotenv import load_dotenv
-from google.genai.types import GenerateContentConfig
+from google.genai.types import GenerateContentConfig, Part
+import streamlit as st
 
-embedding_function = SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
+
 load_dotenv()
 
-chroma_path = "./chroma_data_final"
-file_path = "./data/Professional_CV.pdf"
+if "all_collections" not in st.session_state:
+    st.session_state.all_collections = {}
+
+if "client" not in st.session_state:
+    st.session_state.client = None
 
 def chunk_text(text, chunk_size=350, overlap=75):
     chunks = []
@@ -23,28 +25,19 @@ def chunk_text(text, chunk_size=350, overlap=75):
 
     while start < len(text):
         end = start + chunk_size
-        # end position should be , or . or ! or ?
-        # while end < len(text) and text[end] not in ",.!?":
-        #     end += 1
-
         chunk = text[start:end]
-
-
         chunks.append(chunk.strip())
-
         start += chunk_size - overlap  # move with overlap
 
     return chunks
 
 
-def get_chromadb_collection(embedding_function: EmbeddingFunction, collection_name, path):
+def get_chromadb_collection(embedding_function: EmbeddingFunction, collection_name:str, chroma_path:str, pdf_path:str, chunk_size=350, overlap=75):
     """
     Creates and returns a ChromaDB collection, ensuring it's cleared and
     re-populated with the correct embedding function.
     """
-    client = chromadb.PersistentClient(
-        path=path,
-    )
+    client = chromadb.PersistentClient(path=chroma_path)
     list_collections = client.list_collections()
     print("List of Collections:", list_collections)
     try:
@@ -65,7 +58,7 @@ def get_chromadb_collection(embedding_function: EmbeddingFunction, collection_na
     print("pages ",pages)
     texts = [page.extract_text() for page in pages]
     full_text = "\n".join(texts)
-    chunks = chunk_text(full_text)
+    chunks = chunk_text(full_text, chunk_size, overlap)
     collection.add(
         ids=[str(uuid.uuid4()) for _ in chunks],
         documents=chunks,
@@ -124,11 +117,11 @@ def rag_generate(prompt, context):
     return response.text
 
 
-def final_response(prompt):
+def final_response(prompt, collection, top_k=5):
     """
     Orchestrates the RAG pipeline: retrieve context and generate an answer.
     """
-    context = rag_retrieve(collection, prompt)
+    context = rag_retrieve(collection, prompt,top_k)
     answer = rag_generate(prompt, context)
     return answer
 
@@ -151,24 +144,47 @@ def save_responses(file_path, query, response):
         json.dump(responses, f, indent=4)
 
 
-# --- Main Execution ---
 if __name__ == "__main__":
-    # 1. Initialize the custom embedding function
-    # titan_embedd = TitanEmbeddingFunction()
-    collection_name = "updated_resume"
+    # Initialize the custom embedding function
+    embedding_function = SentenceTransformerEmbeddingFunction(model_name="all-MiniLM-L6-v2")
+    st.title("Using RAG with SentenceTransformerEmbeddingFunction")
+    # uploaded_file = st.file_uploader("Upload PDF", type=["pdf"])
+    # collection_name = st.text_input("Collection name", "updated_resume")
+    # user_query = st.text_input("Ask a question")
 
-    # 2. Create the ChromaDB collection with the correct embedding function
-    collection = get_chromadb_collection(embedding_function=embedding_function, collection_name=collection_name, path=chroma_path)
-    print(f"Collection '{collection.name}' created with {collection.count()} items.")
-    print("*" * 50)
+    chroma_path = "./chroma_data_final"
+    file_path = "./data/Professional_CV.pdf"
 
-    # 3. Define a query and get the final response from the RAG pipeline
-    user_query = input("Enter your query: ")
-    print(f"User Query: {user_query}\n")
+    with st.sidebar:
+        uploaded_file = st.file_uploader("Upload PDF", type=["pdf"])
+        collection_name = st.text_input("Collection name", "resume_collection")
+        process_btn = st.button("Process Document")
 
-    answer = final_response(user_query)
-    save_responses("response.json", user_query, answer)
+    if process_btn and uploaded_file:
+        with st.spinner("Analyzing PDF..."):
+            os.makedirs("./tmp", exist_ok=True)
+            pdf_path = f"./tmp/{uploaded_file.name}"
+            with open(pdf_path, "wb") as f:
+                f.write(uploaded_file.read())
 
-    print("\nFinal Answer from RAG:")
-    print(answer)
-    print("*" * 50)
+            # Save collection to session state
+            st.session_state.collection = get_chromadb_collection(
+                embedding_function=embedding_function,
+                collection_name=collection_name,
+                chroma_path=chroma_path,
+                pdf_path=pdf_path,
+            )
+            st.success("PDF Processed and Vectorized!")
+
+    # --- CHAT INTERFACE ---
+    user_query = st.text_input("Ask a question about the document:")
+
+    if user_query:
+        if st.session_state.collection is not None:
+            with st.spinner("Searching..."):
+                context = rag_retrieve(st.session_state.collection, user_query)
+                answer = rag_generate(user_query, context)
+                st.subheader("Recruiter's Answer:")
+                st.write(answer)
+        else:
+            st.warning("Please upload and process a PDF first.")
